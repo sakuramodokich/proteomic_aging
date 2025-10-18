@@ -1,0 +1,31 @@
+library(tidyverse)
+library(furrr)
+
+fit_lm_nmryx <- function(data, trait_file, exposure, covs){
+  omic <- data.table::fread(trait_file) %>% semi_join(data, "eid")
+  trait_name <- names(omic)[2]
+  names(omic)[2] <- "y"
+  df <- data %>% select(all_of(c("eid", exposure, covs))) %>% rename(x = all_of(exposure)) %>% left_join(omic, "eid") %>% drop_na(x, y, all_of(covs))
+  df$y <- RNOmni::RankNorm(df$y)
+  fit <- lm(as.formula(paste0("y ~ x + ", paste(covs, collapse = " + "))), data = df)
+  res <- broom::tidy(fit, conf.int = TRUE) %>% slice(2)
+  res$term <- trait_name
+  res$exposure <- exposure
+  res$N <- nrow(df)
+  res
+}
+
+fit_lm_agey <- function(data, trait, exposure_file, covs){
+  omic <- data.table::fread(exposure_file) %>% semi_join(data, "eid")
+  exposure_name <- names(omic)[2]
+  names(omic)[2] <- "x"
+  df <- data %>% select(all_of(c("eid", trait, covs))) %>% rename(y = all_of(trait)) %>% left_join(omic, "eid") %>% drop_na(x, y, all_of(covs))
+  df$x <- RNOmni::RankNorm(df$x)
+  df$y <- RNOmni::RankNorm(df$y)
+  fit <- lm(as.formula(paste0("y ~ x + ", paste(covs, collapse = " + "))), data = df)
+  res <- broom::tidy(fit, conf.int = TRUE) %>% slice(2)
+  res$term <- exposure_name
+  res$outcome <- trait
+  res$N <- nrow(df)
+  res
+}

@@ -1,0 +1,21 @@
+library(tidyverse)
+library(furrr)
+library(lme4)
+
+set.seed(1)
+workers <- max(1, min(16, parallel::detectCores() - 1))
+
+multi.regress.lm <- function(data, omic, exposure, outcome, covs){
+  pheno <- omic %>% select(eid, all_of(exposure)) %>% rename(x = all_of(exposure))
+  df <- data %>%
+    rename(y = all_of(outcome)) %>%
+    left_join(pheno, "eid") %>%
+    drop_na(x, y, all_of(covs))
+  df$y <- RNOmni::RankNorm(df$y)
+  fit <- lm(as.formula(paste0("y ~ x + ", paste(covs, collapse = " + "))), data = df)
+  res <- broom::tidy(fit, conf.int = TRUE) %>% slice(2)
+  res$term    <- exposure
+  res$outcome <- outcome
+  res$N       <- nrow(df)
+  res
+}
